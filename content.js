@@ -20,13 +20,18 @@
         { text: 'Save Document' },
         { text: 'Approve' },
         { text: 'Approve' },
+        // Leaves the article; only when "Exit when done" is ticked.
+        { text: 'Done', when: 'exitWhenDone', exits: true },
       ],
     },
   };
 
   const KEY = 'oracleAutomator.run';
   const SETTINGS_KEY = 'oracleAutomator.settings';
-  const SETTINGS = [{ key: 'suppress', label: 'Suppress notifications' }];
+  const SETTINGS = [
+    { key: 'suppress', label: 'Suppress notifications', position: 'above' },
+    { key: 'exitWhenDone', label: 'Exit when done', position: 'below' },
+  ];
   const STEP_TIMEOUT = 20000; // ms to wait for a step's link to appear
   const NAV_TIMEOUT = 20000;  // ms to wait for the page to reload after a click
   const RUN_TTL = 3 * 60 * 1000;
@@ -134,6 +139,11 @@
     const progress = `${flow.label} · step ${s.step + 1}/${flow.steps.length}`;
     const fail = (msg) => { clear(); ui.status(null); ui.toast(`Stopped: ${msg}`, true); };
 
+    if (step.when && !s.settings?.[step.when]) {
+      save({ ...s, step: s.step + 1 });
+      return run();
+    }
+
     if (step.checkbox) {
       const want = !!s.settings?.[step.setting];
       ui.status(`${progress}: ${step.label} ${want ? 'on' : 'off'}`);
@@ -155,6 +165,15 @@
     const el = await waitFor(() => findTarget(step.text), STEP_TIMEOUT);
     if (!load()) return ui.status(null); // cancelled meanwhile
     if (!el) return fail(`couldn't find “${step.text}”. Finish this one by hand.`);
+
+    if (step.exits) {
+      // The frame goes away after this click, so finish the run first.
+      clear();
+      ui.status(null);
+      ui.toast(`${flow.label}: done ✓`);
+      clickInPage(el);
+      return;
+    }
 
     save({ ...s, step: s.step + 1 });
     clickInPage(el);
@@ -211,7 +230,7 @@
         b.onclick = () => start(k);
         return b;
       });
-      const settings = !want.length ? [] : SETTINGS.map(({ key, label }) => {
+      const setting = ({ key, label }) => {
         const row = document.createElement('label');
         row.className = 'setting';
         const cb = document.createElement('input');
@@ -220,8 +239,9 @@
         cb.onchange = () => setSetting(key, cb.checked);
         row.append(cb, label);
         return row;
-      });
-      buttons.replaceChildren(...settings, ...flowButtons);
+      };
+      const at = (pos) => (want.length ? SETTINGS.filter((x) => x.position === pos).map(setting) : []);
+      buttons.replaceChildren(...at('above'), ...flowButtons, ...at('below'));
     }
 
     function status(text) {

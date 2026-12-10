@@ -6,7 +6,7 @@ It works in Chrome, Edge and Vivaldi, on both Windows and Mac.
 
 ## What it does
 
-When the translation screen is open, a **⚡ Translate & approve** button appears in the bottom-right corner of the page. Above it is a **Suppress notifications** tickbox.
+When the translation screen is open, a **⚡ Translate & approve** button appears in the bottom-right corner of the page. Above it is a **Suppress notifications** tickbox, and below it an **Exit when done** tickbox.
 
 Pressing the button runs these steps for you:
 
@@ -15,10 +15,11 @@ Pressing the button runs these steps for you:
 3. **Save Document**
 4. **Approve**
 5. **Approve**
+6. **Done**, to leave the article. This step only runs if **Exit when done** is ticked.
 
 A progress bar with a **Cancel** button shows while it runs. If a step can't be completed, the extension stops and shows a red message so you can finish that item by hand. It never skips ahead. If the notifications setting can't be applied, it stops before saving.
 
-Your **Suppress notifications** choice is remembered between items.
+Both tickboxes are remembered between items.
 
 ## Install
 
