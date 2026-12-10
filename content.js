@@ -208,7 +208,7 @@
           .buttons{display:flex;flex-direction:column;gap:6px;align-items:stretch}
           .setting{display:flex;gap:6px;align-items:center;cursor:pointer;background:#fff;color:#24292f;
                  border-radius:6px;padding:5px 10px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
-          .setting.red{background:#cf222e;color:#fff}
+          .setting.red{background:#ff3b30;color:#fff}
         </style>
         <div class="bar"><div class="buttons"></div></div>`;
       bar = root.querySelector('.bar');
