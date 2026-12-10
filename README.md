@@ -43,3 +43,7 @@ Replace the files in your **Its-a-mOracle** folder with the ones from the new re
 
 - The extension only runs on `*.custhelp.com` pages.
 - It finds Oracle's buttons by their English labels. If your Oracle interface is in another language, it won't find them.
+
+---
+
+Not affiliated with or endorsed by Oracle. Oracle is a registered trademark of Oracle Corporation.
