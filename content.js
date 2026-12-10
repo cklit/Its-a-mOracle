@@ -29,7 +29,7 @@
   const KEY = 'oracleAutomator.run';
   const SETTINGS_KEY = 'oracleAutomator.settings';
   const SETTINGS = [
-    { key: 'suppress', label: 'Suppress notifications', position: 'above' },
+    { key: 'suppress', label: 'Suppress notifications', position: 'above', redWhenOn: true },
     { key: 'exitWhenDone', label: 'Exit when done', position: 'below' },
   ];
   const STEP_TIMEOUT = 20000; // ms to wait for a step's link to appear
@@ -208,6 +208,7 @@
           .buttons{display:flex;flex-direction:column;gap:6px;align-items:stretch}
           .setting{display:flex;gap:6px;align-items:center;cursor:pointer;background:#fff;color:#24292f;
                  border-radius:6px;padding:5px 10px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+          .setting.red{background:#cf222e;color:#fff}
         </style>
         <div class="bar"><div class="buttons"></div></div>`;
       bar = root.querySelector('.bar');
@@ -230,13 +231,15 @@
         b.onclick = () => start(k);
         return b;
       });
-      const setting = ({ key, label }) => {
+      const setting = ({ key, label, redWhenOn }) => {
         const row = document.createElement('label');
         row.className = 'setting';
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.checked = !!getSettings()[key];
-        cb.onchange = () => setSetting(key, cb.checked);
+        const paint = () => row.classList.toggle('red', !!redWhenOn && cb.checked);
+        cb.onchange = () => { setSetting(key, cb.checked); paint(); };
+        paint();
         row.append(cb, label);
         return row;
       };
