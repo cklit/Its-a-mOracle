@@ -31,7 +31,7 @@
   const SETTINGS = [
     { key: 'suppress', label: 'Suppress notifications', position: 'above', redWhenOn: true },
     { key: 'exitWhenDone', label: 'Exit when done', position: 'below' },
-    { key: 'repeat', label: 'Repeat for this article', position: 'below' },
+    { key: 'repeat', label: 'Repeat for this article', position: 'below', redWhenOn: true },
   ];
   const OPENED_KEY = 'oracleAutomator.opened';
   const MAX_REPEATS = 25;      // safety limit on translations in one repeat run
