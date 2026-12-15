@@ -20,8 +20,8 @@
         { text: 'Save Document' },
         { text: 'Approve' },
         { text: 'Approve' },
-        // Leaves the article; only when "Exit when done" is ticked.
-        { text: 'Done', when: 'exitWhenDone', exits: true },
+        // Leaves the article; when "Exit when done" or "Repeat" is ticked.
+        { text: 'Done', when: ['exitWhenDone', 'repeat'], exits: true },
       ],
     },
   };
@@ -31,7 +31,11 @@
   const SETTINGS = [
     { key: 'suppress', label: 'Suppress notifications', position: 'above', redWhenOn: true },
     { key: 'exitWhenDone', label: 'Exit when done', position: 'below' },
+    { key: 'repeat', label: 'Repeat for this article', position: 'below' },
   ];
+  const OPENED_KEY = 'oracleAutomator.opened';
+  const MAX_REPEATS = 25;      // safety limit on translations in one repeat run
+  const ID_RE = /\b(?:AR|DO)\d{3,}\b/g;
   const STEP_TIMEOUT = 20000; // ms to wait for a step's link to appear
   const NAV_TIMEOUT = 20000;  // ms to wait for the page to reload after a click
   const RUN_TTL = 3 * 60 * 1000;
@@ -71,6 +75,67 @@
     }
     return null;
   }
+
+  // ---- Task list (the page "Done" returns to) ----------------------------
+  // A row reads e.g. "… | AR12345 - Some article title | Translation | None".
+  // There is one Translation task per language; all share the article's ID.
+  function taskOf(row) {
+    const cells = [...(row.cells || [])];
+    const details = cells.find((c) => /^\s*(AR|DO)\d+\s+-/.test(c.textContent));
+    const link = details?.querySelector('a');
+    if (!link) return null;
+    return {
+      id: details.textContent.trim().match(/^(AR|DO)\d+/)[0],
+      // Only the Type column counts, and only an exact "Translation".
+      translation: norm(typeCell(row)?.textContent) === 'translation',
+      link,
+    };
+  }
+
+  // The row's cell under the "Type" heading of its section's header row.
+  // No header or no Type column means no match.
+  function typeCell(row) {
+    let h = row.previousElementSibling;
+    while (h && !h.classList.contains('header')) h = h.previousElementSibling;
+    if (!h) return null;
+    const i = [...h.cells].findIndex((c) => norm(c.textContent) === 'type');
+    return i >= 0 ? row.cells[i] : null;
+  }
+
+  function translationTasks(id) {
+    return [...document.querySelectorAll('[id=listbox] tr')]
+      .map(taskOf)
+      .filter((t) => t && t.id === id && t.translation && t.link.getClientRects().length);
+  }
+
+  // Which article is open: its ID on the page, or the task last opened from the
+  // list in this frame.
+  function lastOpened() {
+    try {
+      const o = JSON.parse(sessionStorage.getItem(OPENED_KEY));
+      if (o && o.frame === window.name && Date.now() - o.t < 60 * 60 * 1000) return o;
+    } catch {}
+    return null;
+  }
+
+  function articleIdOnPage() {
+    const ids = new Set((document.body?.innerText || '').match(ID_RE) || []);
+    const last = lastOpened();
+    if (last && (ids.size === 0 || ids.has(last.id))) return last.id;
+    if (ids.size === 1) return [...ids][0];
+    return null;
+  }
+
+  // Remember which task gets opened from the list, and how many of its
+  // translation tasks there were at that moment.
+  document.addEventListener('click', (e) => {
+    const row = e.target.closest?.('a')?.closest('tr');
+    const task = row && taskOf(row);
+    if (!task?.translation) return;
+    sessionStorage.setItem(OPENED_KEY, JSON.stringify({
+      id: task.id, count: translationTasks(task.id).length, frame: frameId(), t: Date.now(),
+    }));
+  }, true);
 
   function clickInPage(el) {
     el.setAttribute('data-oa-click', '');
@@ -118,13 +183,68 @@
   // ---- Runner ------------------------------------------------------------
   function start(flowKey) {
     // Settings are fixed for the run when it starts.
-    save({ flow: flowKey, step: 0, frame: frameId(), settings: getSettings() });
+    const settings = getSettings();
+    let repeat = null;
+    if (settings.repeat) {
+      const id = articleIdOnPage();
+      if (!id) {
+        ui.toast('Repeat is ticked, but I couldn’t tell which article this is. Open the task from the task list, or untick Repeat.', true);
+        return;
+      }
+      const opened = lastOpened();
+      repeat = { id, done: 0, lastCount: opened?.id === id ? opened.count : null };
+    }
+    save({ flow: flowKey, step: 0, frame: frameId(), settings, repeat });
     run();
+  }
+
+  function fail(msg) {
+    clear();
+    ui.status(null);
+    ui.toast(`Stopped: ${msg}`, true);
+  }
+
+  // Every recorded step reloads the frame. If it doesn't, stop rather than
+  // risk clicking the same "Approve" twice on a page that hasn't changed.
+  async function expectReload(after) {
+    const end = Date.now() + NAV_TIMEOUT;
+    while (Date.now() < end) {
+      if (leaving) return;
+      await sleep(250);
+    }
+    fail(`the page didn't reload after ${after}. Check it by hand.`);
+  }
+
+  // Back on the task list after "Done": open the article's next translation task.
+  async function openNext(s) {
+    const r = s.repeat;
+    ui.status(`Repeat ${r.id}: looking for the next translation`);
+    const list = await waitFor(() => document.querySelector('[id=listbox]'), STEP_TIMEOUT);
+    if (!load()) return ui.status(null); // cancelled meanwhile
+    if (!list) return fail(`“Done” didn't lead back to the task list. ${r.done} translated.`);
+    await sleep(500); // let the rest of the list render
+    const tasks = translationTasks(r.id);
+    if (!tasks.length) {
+      clear();
+      ui.status(null);
+      ui.toast(`${r.id}: all done ✓ (${r.done} translated)`);
+      return;
+    }
+    // A finished task should leave the list. If it didn't, stop instead of
+    // opening the same one again.
+    if (r.lastCount != null && tasks.length >= r.lastCount) {
+      return fail(`${r.id} still has ${tasks.length} translation task(s) after the last one was finished, so I stopped rather than redo it. ${r.done} translated.`);
+    }
+    if (r.done >= MAX_REPEATS) return fail(`reached the limit of ${MAX_REPEATS} translations in one go.`);
+    save({ ...s, flow: 'TRANSLATE', step: 0, repeat: { ...r, lastCount: tasks.length } });
+    clickInPage(tasks[0].link);
+    return expectReload('opening the next task');
   }
 
   async function run() {
     const s = load();
     if (!s || s.frame !== window.name) return;
+    if (s.flow === 'NEXT') return openNext(s);
     const flow = FLOWS[s.flow];
     if (!flow) return clear();
 
@@ -136,10 +256,10 @@
     }
 
     const step = flow.steps[s.step];
-    const progress = `${flow.label} · step ${s.step + 1}/${flow.steps.length}`;
-    const fail = (msg) => { clear(); ui.status(null); ui.toast(`Stopped: ${msg}`, true); };
+    const r = s.repeat;
+    const progress = `${flow.label}${r ? ` · ${r.id} #${r.done + 1}` : ''} · step ${s.step + 1}/${flow.steps.length}`;
 
-    if (step.when && !s.settings?.[step.when]) {
+    if (step.when && ![].concat(step.when).some((k) => s.settings?.[k])) {
       save({ ...s, step: s.step + 1 });
       return run();
     }
@@ -166,6 +286,13 @@
     if (!load()) return ui.status(null); // cancelled meanwhile
     if (!el) return fail(`couldn't find “${step.text}”. Finish this one by hand.`);
 
+    if (step.exits && r) {
+      // Repeat: "Done" returns this frame to the task list; carry on there.
+      save({ ...s, flow: 'NEXT', step: 0, repeat: { ...r, done: r.done + 1 } });
+      clickInPage(el);
+      return expectReload(`“${step.text}”`);
+    }
+
     if (step.exits) {
       // The frame goes away after this click, so finish the run first.
       clear();
@@ -177,15 +304,7 @@
 
     save({ ...s, step: s.step + 1 });
     clickInPage(el);
-
-    // Every recorded step reloads the frame. If it doesn't, stop rather than
-    // risk clicking the same "Approve" twice on a page that hasn't changed.
-    const end = Date.now() + NAV_TIMEOUT;
-    while (Date.now() < end) {
-      if (leaving) return;
-      await sleep(250);
-    }
-    fail(`the page didn't reload after “${step.text}”. Check it by hand.`);
+    return expectReload(`“${step.text}”`);
   }
 
   // ---- UI (shadow DOM so the page's CSS can't touch it) ------------------

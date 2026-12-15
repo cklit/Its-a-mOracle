@@ -6,7 +6,7 @@ It works in Chrome, Edge and Vivaldi, on both Windows and Mac.
 
 ## What it does
 
-When the translation screen is open, a **⚡ Translate & approve** button appears in the bottom-right corner of the page. Above it is a **Suppress notifications** tickbox, and below it an **Exit when done** tickbox.
+When the translation screen is open, a **⚡ Translate & approve** button appears in the bottom-right corner of the page. Above it is a **Suppress notifications** tickbox, and below it the **Exit when done** and **Repeat for this article** tickboxes.
 
 Pressing the button runs these steps for you:
 
@@ -15,11 +15,17 @@ Pressing the button runs these steps for you:
 3. **Save Document**
 4. **Approve**
 5. **Approve**
-6. **Done**, to leave the article. This step only runs if **Exit when done** is ticked.
+6. **Done**, to leave the article. This step only runs if **Exit when done** or **Repeat for this article** is ticked.
+
+### Repeat for this article
+
+An article has one **Translation** task per language in your task list, all with the same ID (for example `AR12345`). With **Repeat for this article** ticked, after **Done** the extension goes back to the task list, opens the next Translation task with the same ID, and runs the steps again. It stops when there are none left and shows how many it translated.
+
+For safety it also stops if a finished task is still in the list (so it never redoes one), and after 25 translations in one go. Open the first task from the task list so the extension knows which article it is.
 
 A progress bar with a **Cancel** button shows while it runs. If a step can't be completed, the extension stops and shows a red message so you can finish that item by hand. It never skips ahead. If the notifications setting can't be applied, it stops before saving.
 
-Both tickboxes are remembered between items.
+The tickboxes are remembered between items.
 
 ## Install
 
