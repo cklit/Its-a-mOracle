@@ -30,8 +30,9 @@
   const SETTINGS_KEY = 'oracleAutomator.settings';
   const SETTINGS = [
     { key: 'suppress', label: 'Suppress notifications', position: 'above', redWhenOn: true },
-    { key: 'exitWhenDone', label: 'Exit when done', position: 'below' },
-    { key: 'repeat', label: 'Repeat for this article', position: 'below', redWhenOn: true },
+    // Greyed out while Repeat is on: Repeat always ends with "Done".
+    { key: 'exitWhenDone', label: 'Exit when done', position: 'below', mutedBy: 'repeat' },
+    { key: 'repeat', label: 'Batch translations', position: 'below', redWhenOn: true },
   ];
   const OPENED_KEY = 'oracleAutomator.opened';
   const MAX_REPEATS = 25;      // safety limit on translations in one repeat run
@@ -188,7 +189,7 @@
     if (settings.repeat) {
       const id = articleIdOnPage();
       if (!id) {
-        ui.toast('Repeat is ticked, but I couldn’t tell which article this is. Open the task from the task list, or untick Repeat.', true);
+        ui.toast('Batch translations is ticked, but I couldn’t tell which article this is. Open the task from the task list, or untick Batch translations.', true);
         return;
       }
       const opened = lastOpened();
@@ -218,7 +219,7 @@
   // Back on the task list after "Done": open the article's next translation task.
   async function openNext(s) {
     const r = s.repeat;
-    ui.status(`Repeat ${r.id}: looking for the next translation`);
+    ui.status(`Batch ${r.id}: looking for the next translation`);
     const list = await waitFor(() => document.querySelector('[id=listbox]'), STEP_TIMEOUT);
     if (!load()) return ui.status(null); // cancelled meanwhile
     if (!list) return fail(`“Done” didn't lead back to the task list. ${r.done} translated.`);
@@ -328,6 +329,7 @@
           .setting{display:flex;gap:6px;align-items:center;cursor:pointer;background:#fff;color:#24292f;
                  border-radius:6px;padding:5px 10px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
           .setting.red{background:#ff3b30;color:#fff}
+          .setting.muted{opacity:.45;cursor:default}
         </style>
         <div class="bar"><div class="buttons"></div></div>`;
       bar = root.querySelector('.bar');
@@ -350,20 +352,28 @@
         b.onclick = () => start(k);
         return b;
       });
-      const setting = ({ key, label, redWhenOn }) => {
+      const painters = [];
+      const paintAll = () => painters.forEach((p) => p());
+      const setting = ({ key, label, redWhenOn, mutedBy }) => {
         const row = document.createElement('label');
         row.className = 'setting';
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.checked = !!getSettings()[key];
-        const paint = () => row.classList.toggle('red', !!redWhenOn && cb.checked);
-        cb.onchange = () => { setSetting(key, cb.checked); paint(); };
-        paint();
+        painters.push(() => {
+          // A muted box keeps its own saved value for when it's enabled again.
+          const muted = !!mutedBy && !!getSettings()[mutedBy];
+          cb.disabled = muted;
+          row.classList.toggle('muted', muted);
+          row.classList.toggle('red', !!redWhenOn && cb.checked);
+        });
+        cb.onchange = () => { setSetting(key, cb.checked); paintAll(); };
         row.append(cb, label);
         return row;
       };
       const at = (pos) => (want.length ? SETTINGS.filter((x) => x.position === pos).map(setting) : []);
       buttons.replaceChildren(...at('above'), ...flowButtons, ...at('below'));
+      paintAll();
     }
 
     function status(text) {
