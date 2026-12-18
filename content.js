@@ -119,10 +119,20 @@
     return null;
   }
 
+  // Page text skips form fields, and the article's own ID may sit in one.
+  function idsOnPage() {
+    const fields = [...document.querySelectorAll('input, textarea')].map((f) => f.value).join(' ');
+    return new Set(`${document.title} ${document.body?.innerText || ''} ${fields}`.match(ID_RE) || []);
+  }
+
+  const RECENT = 10 * 60 * 1000;
   function articleIdOnPage() {
-    const ids = new Set((document.body?.innerText || '').match(ID_RE) || []);
+    const ids = idsOnPage();
     const last = lastOpened();
     if (last && (ids.size === 0 || ids.has(last.id))) return last.id;
+    // The page can list related documents too, so a task opened from the list
+    // in this frame a moment ago is trusted even if its ID isn't spotted here.
+    if (last && Date.now() - last.t < RECENT) return last.id;
     if (ids.size === 1) return [...ids][0];
     return null;
   }
@@ -132,7 +142,9 @@
   document.addEventListener('click', (e) => {
     const row = e.target.closest?.('a')?.closest('tr');
     const task = row && taskOf(row);
-    if (!task?.translation) return;
+    // Any task row with an ID counts, not only Translation ones: the article is
+    // the same, and this is how a run knows which article is open.
+    if (!task) return;
     sessionStorage.setItem(OPENED_KEY, JSON.stringify({
       id: task.id, count: translationTasks(task.id).length, frame: frameId(), t: Date.now(),
     }));
@@ -189,7 +201,10 @@
     if (settings.repeat) {
       const id = articleIdOnPage();
       if (!id) {
-        ui.toast('Batch translations is ticked, but I couldn’t tell which article this is. Open the task from the task list, or untick Batch translations.', true);
+        const seen = [...idsOnPage()];
+        const why = (seen.length ? `I see ${seen.slice(0, 5).join(', ')} on the page` : 'I see no AR/DO number on the page')
+          + `; no task opened from the task list in the last 10 minutes`;
+        ui.toast(`Batch translations is ticked, but I couldn’t tell which article this is (${why}). Open the task from the task list, or untick Batch translations.`, true);
         return;
       }
       const opened = lastOpened();
@@ -406,7 +421,13 @@
   })();
 
   // ---- Boot --------------------------------------------------------------
-  run();
-  ui.refreshButtons();
-  setInterval(ui.refreshButtons, 1000);
+  // Loaded at document_start so the task-list click listener is in place before
+  // the list can be clicked; the rest waits for the page.
+  function boot() {
+    run();
+    ui.refreshButtons();
+    setInterval(ui.refreshButtons, 1000);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
 })();
